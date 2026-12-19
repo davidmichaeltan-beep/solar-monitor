@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Solar camera setup</title>
+<style>
+  :root { color-scheme: light dark; --bg:#f6f7f4; --card:#fff; --ink:#1b1d1a; --muted:#666; --line:#e2e4de;
+          --accent:#2f7d4a; --warn:#b5462f; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#121412; --card:#1c1f1c; --ink:#eceee9; --muted:#9a9e97; --line:#2c302c; --accent:#5cbf7c; --warn:#ff8a70; } }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif; background:var(--bg); color:var(--ink); }
+  main { max-width: 980px; margin: 0 auto; padding: 16px; }
+  h1 { font-size: 20px; margin: 4px 0 2px; }
+  h2 { font-size: 16px; margin: 0 0 8px; }
+  .sub { color: var(--muted); margin: 0 0 14px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin-bottom: 14px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  button { font: inherit; padding: 9px 14px; border-radius: 9px; border: 1px solid var(--line); background: var(--card); color: var(--ink); cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  button:disabled { opacity: .5; cursor: default; }
+  label { color: var(--muted); }
+  input[type=range] { width: 180px; vertical-align: middle; }
+  #stage { position: relative; touch-action: none; user-select: none; margin-top: 10px; background: #000; border-radius: 8px; overflow: hidden; }
+  #stage img { display: block; width: 100%; height: auto; pointer-events: none; }
+  #box { position: absolute; border: 2px solid #ffcc00; box-shadow: 0 0 0 9999px rgba(0,0,0,.45); cursor: move; }
+  .h { position: absolute; width: 22px; height: 22px; background: #ffcc00; border-radius: 50%; }
+  .h.tl { left:-12px; top:-12px; cursor: nwse-resize; } .h.tr { right:-12px; top:-12px; cursor: nesw-resize; }
+  .h.bl { left:-12px; bottom:-12px; cursor: nesw-resize; } .h.br { right:-12px; bottom:-12px; cursor: nwse-resize; }
+  #empty { color: #ccc; padding: 60px 16px; text-align: center; }
+  .vals { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; margin: 10px 0; }
+  .val { border: 1px solid var(--line); border-radius: 9px; padding: 8px 10px; }
+  .val b { display: block; font-size: 20px; }
+  .val span { color: var(--muted); font-size: 13px; }
+  .miss b { color: var(--warn); }
+  #overlay { max-width: 100%; border: 1px solid var(--line); border-radius: 8px; margin-top: 6px; display: none; background: #fff; }
+  #msg { min-height: 22px; color: var(--muted); }
+  #msg.err { color: var(--warn); }
+  ol { padding-left: 20px; margin: 6px 0; }
+  a { color: var(--accent); }
+  code { background: var(--bg); padding: 1px 5px; border-radius: 5px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Solar camera setup</h1>
+  <p class="sub">This page only works at home on the same Wi-Fi as the Pi. Do this once, before you travel.</p>
+
+  <div class="card">
+    <h2>Status</h2>
+    <div id="status">Loading…</div>
+  </div>
+
+  <div class="card">
+    <h2>1. Line up the camera</h2>
+    <ol>
+      <li>Turn on the light, then press <b>Take photo</b>. Move the camera until the whole screen is sharp and fills most of the picture, with no glare on the glass.</li>
+      <li>If it looks blurry, set focus to <b>Manual</b> and slide until the text is crisp (about 7 for 15 cm away, 10 for 10 cm).</li>
+    </ol>
+    <div class="row">
+      <button id="snap" class="primary">Take photo</button>
+      <label><input type="radio" name="focus" value="auto" checked> Autofocus</label>
+      <label><input type="radio" name="focus" value="manual"> Manual</label>
+      <input id="lens" type="range" min="0" max="15" step="0.5" value="7" disabled>
+      <span id="lensv">7</span>
+      <label><input id="rot" type="checkbox"> Upside down</label>
+    </div>
+    <div id="stage"><div id="empty">No photo yet. Press <b>Take photo</b>.</div><img id="frame" alt="Camera photo" hidden><div id="box" hidden><i class="h tl"></i><i class="h tr"></i><i class="h bl"></i><i class="h br"></i></div></div>
+  </div>
+
+  <div class="card">
+    <h2>2. Mark the screen</h2>
+    <p class="sub" style="margin:0">Drag across the photo to draw a box just inside the screen's edges (all four text lines inside, the frame outside). Drag the yellow dots to adjust.</p>
+    <div class="row" style="margin-top:10px">
+      <button id="test">Test reading</button>
+      <button id="fit">Auto-adjust &amp; test</button>
+      <button id="save" class="primary">Save</button>
+    </div>
+    <div id="msg"></div>
+    <div class="vals" id="vals"></div>
+    <img id="overlay" alt="What the reader found">
+    <p class="sub" style="margin-top:8px">Red boxes show the four text rows it found. If a number is wrong or missing, adjust the box or the focus and test again. The dashboard always shows the photo too, so you can still read it yourself.</p>
+  </div>
+</main>
+<script>
+const $ = s => document.querySelector(s);
+const stage = $('#stage'), img = $('#frame'), boxEl = $('#box');
+let box = null;   // fractions [x0,y0,x1,y1]
+
+function msg(t, err) { const m = $('#msg'); m.textContent = t || ''; m.className = err ? 'err' : ''; }
+async function api(path, body) {
+  const r = await fetch(path, { method: body ? 'POST' : 'GET', headers: {'Content-Type': 'application/json'}, body: body ? JSON.stringify(body) : undefined });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || r.statusText);
+  return j;
+}
+function ago(t) { if (!t) return 'never'; const s = Math.round(Date.now()/1000 - t); return s < 90 ? s + ' s ago' : Math.round(s/60) + ' min ago'; }
+
+function drawBox() {
+  if (!box) { boxEl.hidden = true; return; }
+  boxEl.hidden = false;
+  const W = stage.clientWidth, H = stage.clientHeight;
+  Object.assign(boxEl.style, { left: box[0]*W + 'px', top: box[1]*H + 'px', width: (box[2]-box[0])*W + 'px', height: (box[3]-box[1])*H + 'px' });
+}
+function loadFrame() {
+  img.onload = () => { img.hidden = false; $('#empty').hidden = true; drawBox(); };
+  img.src = '/frame.jpg?' + Date.now();
+}
+window.addEventListener('resize', drawBox);
+
+// drawing and dragging the box
+let drag = null;
+stage.addEventListener('pointerdown', e => {
+  if (img.hidden) return;
+  const r = stage.getBoundingClientRect();
+  const p = [(e.clientX - r.left)/r.width, (e.clientY - r.top)/r.height];
+  const h = e.target.classList.contains('h') ? [...e.target.classList].find(c => c !== 'h') : null;
+  if (h) drag = { mode: h, start: p, orig: box.slice() };
+  else if (e.target === boxEl) drag = { mode: 'move', start: p, orig: box.slice() };
+  else { drag = { mode: 'new', start: p }; box = [p[0], p[1], p[0], p[1]]; }
+  stage.setPointerCapture(e.pointerId);
+});
+stage.addEventListener('pointermove', e => {
+  if (!drag) return;
+  const r = stage.getBoundingClientRect();
+  const p = [Math.min(1, Math.max(0, (e.clientX - r.left)/r.width)), Math.min(1, Math.max(0, (e.clientY - r.top)/r.height))];
+  const dx = p[0] - drag.start[0], dy = p[1] - drag.start[1], o = drag.orig;
+  if (drag.mode === 'new') box = [Math.min(drag.start[0], p[0]), Math.min(drag.start[1], p[1]), Math.max(drag.start[0], p[0]), Math.max(drag.start[1], p[1])];
+  else if (drag.mode === 'move') { const w = o[2]-o[0], h = o[3]-o[1]; const x = Math.min(1-w, Math.max(0, o[0]+dx)), y = Math.min(1-h, Math.max(0, o[1]+dy)); box = [x, y, x+w, y+h]; }
+  else {
+    box = o.slice();
+    if (drag.mode.includes('l')) box[0] = Math.min(o[2]-0.02, o[0]+dx); else box[2] = Math.max(o[0]+0.02, o[2]+dx);
+    if (drag.mode.includes('t')) box[1] = Math.min(o[3]-0.02, o[1]+dy); else box[3] = Math.max(o[1]+0.02, o[3]+dy);
+  }
+  drawBox();
+});
+stage.addEventListener('pointerup', () => { drag = null; });
+
+// focus controls
+document.querySelectorAll('input[name=focus]').forEach(r => r.addEventListener('change', () => { $('#lens').disabled = r.value === 'auto' && r.checked; }));
+$('#lens').addEventListener('input', e => $('#lensv').textContent = e.target.value);
+function cameraSettings() {
+  const manual = document.querySelector('input[name=focus]:checked').value === 'manual';
+  return { lens_position: manual ? parseFloat($('#lens').value) : null, rotate_180: $('#rot').checked };
+}
+
+async function busy(btn, label, fn) {
+  const all = document.querySelectorAll('button'); all.forEach(b => b.disabled = true);
+  const old = btn.textContent; btn.textContent = label;
+  try { await fn(); } catch (e) { msg(e.message, true); }
+  all.forEach(b => b.disabled = false); btn.textContent = old;
+}
+$('#snap').onclick = () => busy($('#snap'), 'Taking photo…', async () => { msg(''); await api('/api/photo', cameraSettings()); loadFrame(); });
+
+function showResult(j) {
+  const v = j.values || {};
+  const items = [['soc', 'Battery charge', x => x + '%'], ['batt_kw', 'Battery power', x => x + ' kW'], ['load_kw', 'Load', x => x + ' kW'], ['gen_kw', 'Generator', x => x + ' kW'], ['display_time', 'Clock on screen', x => x]];
+  const el = $('#vals'); el.textContent = '';
+  for (const [k, name, f] of items) {
+    const d = document.createElement('div'); d.className = 'val' + (v[k] === undefined ? ' miss' : '');
+    const b = document.createElement('b'); b.textContent = v[k] === undefined ? 'not read' : f(v[k]);
+    const s = document.createElement('span'); s.textContent = name;
+    d.append(b, s); el.append(d);
+  }
+  $('#overlay').src = '/overlay.png?' + Date.now(); $('#overlay').style.display = 'block';
+  const got = ['soc', 'batt_kw', 'load_kw', 'gen_kw'].filter(k => v[k] !== undefined).length;
+  msg(got === 4 ? 'All four numbers read. Check they match the screen, then press Save.' : `Read ${got} of 4 numbers. Try adjusting the box, or press Auto-adjust.`, got < 4);
+}
+$('#test').onclick = () => busy($('#test'), 'Reading…', async () => { if (!box) throw new Error('Draw a box around the screen first.'); showResult(await api('/api/test', { box })); });
+$('#fit').onclick = () => busy($('#fit'), 'Adjusting (up to a minute)…', async () => {
+  if (!box) throw new Error('Draw a box around the screen first.');
+  const j = await api('/api/test', { box, autofit: true }); box = j.box; drawBox(); showResult(j);
+});
+$('#save').onclick = () => busy($('#save'), 'Saving…', async () => {
+  if (!box) throw new Error('Draw a box around the screen first.');
+  await api('/api/save', Object.assign({ box }, cameraSettings()));
+  msg('Saved. The Pi will read the screen and update the dashboard in about a minute.');
+});
+
+async function refresh() {
+  try {
+    const s = await api('/api/status');
+    const r = s.last_reading || {};
+    const el = $('#status'); el.textContent = '';
+    const lines = [];
+    lines.push(s.busy ? 'Now: ' + s.busy + '…' : 'Waiting for the next reading.');
+    if (r.updated) lines.push('Last reading ' + ago(r.updated) + ': ' + (r.camera_ok === false ? 'camera problem: ' + (r.error || '') :
+      r.read_ok ? `${r.soc}% charge, battery ${r.batt_kw} kW, load ${r.load_kw} kW, generator ${r.gen_kw} kW` : (s.config.box ? 'screen not read' : 'screen not marked yet')));
+    lines.push('Last send to GitHub: ' + (s.last_publish ? ago(s.last_publish) + (s.last_publish_ok ? ' (OK)' : ' (FAILED: ' + (s.last_publish_error || '') + ')') : 'not yet'));
+    for (const t of lines) { const p = document.createElement('div'); p.textContent = t; el.append(p); }
+    if (s.dashboard) { const p = document.createElement('div'); p.append('Your dashboard: '); const a = document.createElement('a'); a.href = s.dashboard; a.textContent = s.dashboard; a.target = '_blank'; p.append(a); el.append(p); }
+    if (box === null && s.config.box) { box = s.config.box; drawBox(); }
+    if (s.config.lens_position !== null && s.config.lens_position !== undefined && !refresh.done) {
+      document.querySelector('input[value=manual]').checked = true; $('#lens').disabled = false; $('#lens').value = s.config.lens_position; $('#lensv').textContent = s.config.lens_position;
+    }
+    if (!refresh.done) $('#rot').checked = !!s.config.rotate_180;
+    refresh.done = true;
+  } catch (e) { $('#status').textContent = 'Cannot reach the Pi: ' + e.message; }
+}
+refresh(); setInterval(refresh, 5000); loadFrame();
+</script>
+</body>
+</html>

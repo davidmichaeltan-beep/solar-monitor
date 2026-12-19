@@ -1,0 +1,15 @@
+{
+  "github_owner": "your-github-name",
+  "github_repo": "solar-monitor",
+  "box": null,
+  "capture_every_s": 60,
+  "publish_every_s": 300,
+  "history_days": 7,
+  "shots": 4,
+  "shot_gap_ms": 800,
+  "lens_position": null,
+  "rotate_180": false,
+  "battery_negative_means": "discharging",
+  "publish_photo": true,
+  "port": 8080
+}

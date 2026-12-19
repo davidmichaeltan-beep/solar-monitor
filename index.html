@@ -1,0 +1,598 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Home solar</title>
+<meta name="theme-color" content="#162c24">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Solar">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<style>
+  :root {
+    color-scheme: light;
+    --page: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink-2: #666666; --grid: #e7e7e7; --axis: #c2c2c2;
+    --border: rgba(11,11,11,0.10);
+    --battery: #257de0; --load: #f47230; --gen: #00b894;
+    --good: #0aac23; --warning: #fbb315; --serious: #f18a59; --critical: #dc3c3d;
+    --good-text: #006c10; --banner-warn: #fff6e0; --banner-bad: #fdecec;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c; --grid: #303030; --axis: #474747;
+      --border: rgba(255,255,255,0.10);
+      --battery: #338ced; --load: #e76624; --gen: #00a888;
+      --good-text: #53c556; --banner-warn: #2e2610; --banner-bad: #331616;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--page); color: var(--ink); }
+  body { font: 15px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; -webkit-text-size-adjust: 100%; }
+  main { max-width: 760px; margin: 0 auto; padding: calc(12px + env(safe-area-inset-top)) 14px calc(28px + env(safe-area-inset-bottom)); }
+  header { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin: 6px 2px 12px; }
+  h1 { font-size: 22px; margin: 0; letter-spacing: -0.01em; }
+  .updated { color: var(--ink-2); font-size: 13px; text-align: right; }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; background: var(--good); }
+  .dot.stale { background: var(--warning); } .dot.off { background: var(--critical); }
+  .card { position: relative; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 16px; margin-bottom: 12px; }
+  .banner { border-radius: 12px; padding: 11px 14px; margin-bottom: 12px; display: flex; gap: 10px; align-items: flex-start; font-size: 14px; }
+  .banner.warn { background: var(--banner-warn); } .banner.bad { background: var(--banner-bad); }
+  .banner .ico { flex: none; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 13px; color: #0b0b0b; }
+  .banner.warn .ico { background: var(--warning); } .banner.bad .ico { background: var(--critical); color: #fff; }
+  .banner.info { background: var(--surface); border: 1px dashed var(--axis); }
+  .banner.info .ico { background: var(--battery); color: #fff; }
+
+  .hero { display: grid; grid-template-columns: auto 1fr; gap: 18px; align-items: center; }
+  .ring { position: relative; width: 128px; height: 128px; }
+  .ring svg { display: block; }
+  .ring .pct { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; }
+  .ring .pct b { font-size: 34px; font-weight: 650; letter-spacing: -0.02em; display: block; line-height: 1; }
+  .ring .pct span { font-size: 12px; color: var(--ink-2); }
+  .state { font-size: 13px; color: var(--ink-2); text-transform: uppercase; letter-spacing: .06em; }
+  .flow { font-size: 26px; font-weight: 650; margin: 2px 0 6px; letter-spacing: -0.01em; }
+  .flow small { font-size: 15px; font-weight: 500; color: var(--ink-2); }
+  .chip { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; padding: 3px 9px; border-radius: 99px; border: 1px solid var(--border); margin: 2px 4px 0 0; }
+  .chip i { width: 14px; height: 14px; border-radius: 50%; display: inline-grid; place-items: center; font-style: normal; font-size: 10px; font-weight: 800; color: #0b0b0b; }
+  .muted { color: var(--ink-2); }
+
+  .tiles { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin-bottom: 12px; }
+  @media (min-width: 560px) { .tiles { grid-template-columns: repeat(4, 1fr); } }
+  .tile { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 12px 14px; }
+  .tile .k { font-size: 13px; color: var(--ink-2); display: flex; align-items: center; gap: 6px; }
+  .tile .k::before { content: ""; width: 10px; height: 3px; border-radius: 2px; background: var(--c, transparent); }
+  .tile .v { font-size: 24px; font-weight: 650; margin-top: 2px; letter-spacing: -0.01em; }
+  .tile .v small { font-size: 14px; font-weight: 500; color: var(--ink-2); margin-left: 2px; }
+  .tile .s { font-size: 12px; color: var(--ink-2); margin-top: 1px; }
+
+  .card h2 { font-size: 15px; margin: 0; }
+  .chart-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 6px; }
+  .seg { display: inline-flex; background: var(--page); border: 1px solid var(--border); border-radius: 10px; padding: 2px; }
+  .seg button { font: inherit; font-size: 13px; border: 0; background: transparent; color: var(--ink-2); padding: 5px 12px; border-radius: 8px; cursor: pointer; }
+  .seg button[aria-pressed="true"] { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+  .chart-title { font-size: 13px; color: var(--ink-2); margin: 12px 0 2px; display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  .legend { display: flex; gap: 12px; flex-wrap: wrap; }
+  .legend span { display: inline-flex; align-items: center; gap: 5px; }
+  .legend span::before { content: ""; width: 12px; height: 2px; border-radius: 1px; background: var(--c); }
+  .chart { position: relative; touch-action: pan-y; }
+  .chart svg { display: block; width: 100%; overflow: visible; }
+  .chart text { font-size: 11px; fill: var(--ink-2); font-variant-numeric: tabular-nums; }
+  .chart .endlabel { font-size: 11px; fill: var(--ink); }
+  .tip { position: absolute; pointer-events: none; background: var(--surface); border: 1px solid var(--border); box-shadow: 0 4px 16px rgba(0,0,0,.14); border-radius: 10px; padding: 8px 10px; font-size: 12px; min-width: 150px; z-index: 5; display: none; }
+  .tip .t { color: var(--ink-2); margin-bottom: 4px; }
+  .tip .r { display: flex; align-items: center; gap: 6px; justify-content: space-between; }
+  .tip .r span:first-child { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-2); }
+  .tip .r span:first-child::before { content: ""; width: 10px; height: 2px; background: var(--c); }
+  .tip .r b { font-variant-numeric: tabular-nums; }
+  details { margin-top: 10px; font-size: 13px; }
+  summary { cursor: pointer; color: var(--ink-2); }
+  table { border-collapse: collapse; width: 100%; margin-top: 8px; font-variant-numeric: tabular-nums; }
+  th, td { text-align: right; padding: 4px 6px; border-bottom: 1px solid var(--grid); }
+  th:first-child, td:first-child { text-align: left; }
+  th { color: var(--ink-2); font-weight: 500; }
+
+  .photo img { width: 100%; border-radius: 10px; display: block; background: #222; min-height: 80px; }
+  .photo .cap { font-size: 12px; color: var(--ink-2); margin-top: 6px; display: flex; justify-content: space-between; gap: 8px; }
+  footer { color: var(--ink-2); font-size: 12px; text-align: center; margin-top: 18px; line-height: 1.6; }
+  footer a { color: inherit; }
+  .empty { color: var(--ink-2); padding: 30px 0; text-align: center; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Home solar</h1>
+    <div class="updated" id="updated"><span class="dot"></span>Loading…</div>
+  </header>
+  <div id="banners"></div>
+
+  <section class="card hero" aria-label="Battery">
+    <div class="ring" id="ring"></div>
+    <div>
+      <div class="state" id="bstate">Battery</div>
+      <div class="flow" id="bflow">–</div>
+      <div id="chips"></div>
+    </div>
+  </section>
+
+  <section class="tiles" aria-label="Now and today">
+    <div class="tile" style="--c: var(--load)"><div class="k">Load now</div><div class="v" id="load">–</div><div class="s" id="loads">&nbsp;</div></div>
+    <div class="tile" style="--c: var(--gen)"><div class="k">Generator</div><div class="v" id="gen">–</div><div class="s" id="gens">&nbsp;</div></div>
+    <div class="tile" style="--c: var(--battery)"><div class="k">Charged today</div><div class="v" id="chg">–</div><div class="s">into the battery</div></div>
+    <div class="tile" style="--c: var(--battery)"><div class="k">Used today</div><div class="v" id="dis">–</div><div class="s">from the battery</div></div>
+  </section>
+
+  <section class="card" aria-label="History">
+    <div class="chart-head">
+      <h2>History</h2>
+      <div class="seg" role="group" aria-label="Time range">
+        <button type="button" data-range="24" aria-pressed="true">24 hours</button>
+        <button type="button" data-range="168" aria-pressed="false">7 days</button>
+      </div>
+    </div>
+    <div class="chart-title"><span>Battery charge (%)</span></div>
+    <div class="chart" id="socChart"></div>
+    <div class="chart-title"><span>Power (kW) · battery above 0 = charging</span><span class="legend" id="powLegend"></span></div>
+    <div class="chart" id="powChart"></div>
+    <div class="tip" id="tip" role="status"></div>
+    <details id="tableWrap"><summary>Show as a table</summary><div id="table"></div></details>
+  </section>
+
+  <section class="card photo" aria-label="Controller screen photo">
+    <h2 style="margin-bottom:10px">Controller screen</h2>
+    <a id="photoLink" target="_blank" rel="noopener"><img id="photo" alt="Latest photo of the Sunny Remote Control screen"></a>
+    <div class="cap"><span id="photoCap">–</span><span>Tap to enlarge</span></div>
+  </section>
+
+  <footer>
+    <div id="foot">Times are Brisbane time.</div>
+    <div id="pi"></div>
+  </footer>
+</main>
+
+<script>
+(() => {
+'use strict';
+const TZ = 'Australia/Brisbane';
+const qs = new URLSearchParams(location.search);
+let owner = '', repo = '';
+if (qs.get('repo') && qs.get('repo').includes('/')) [owner, repo] = qs.get('repo').split('/');
+else if (location.hostname.endsWith('.github.io')) {
+  owner = location.hostname.split('.')[0];
+  repo = location.pathname.split('/').filter(Boolean)[0] || owner + '.github.io';
+}
+let base = qs.get('base') || (owner ? `https://raw.githubusercontent.com/${owner}/${repo}/data/` : '');
+if (base && !base.endsWith('/')) base += '/';
+const DEMO = qs.has('demo') || !base;
+const $ = id => document.getElementById(id);
+
+let latest = null, history = null, range = 24, lastApiTry = 0;
+
+// ------------------------------------------------------------ formatting
+const fmtTime = new Intl.DateTimeFormat('en-AU', { timeZone: TZ, hour: 'numeric', minute: '2-digit' });
+const fmtDayTime = new Intl.DateTimeFormat('en-AU', { timeZone: TZ, weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+const fmtHour = new Intl.DateTimeFormat('en-AU', { timeZone: TZ, hour: 'numeric' });
+const fmtDay = new Intl.DateTimeFormat('en-AU', { timeZone: TZ, weekday: 'short' });
+const fmtDate = new Intl.DateTimeFormat('en-AU', { timeZone: TZ, weekday: 'short', day: 'numeric', month: 'short' });
+const kw = v => (v === null || v === undefined || isNaN(v)) ? '–' : Math.abs(v).toFixed(1);
+function ago(sec) {
+  const s = Math.max(0, Math.round(Date.now() / 1000 - sec));
+  if (s < 90) return 'just now';
+  const m = Math.round(s / 60);
+  if (m < 90) return m + ' min ago';
+  const h = Math.round(m / 60);
+  if (h < 48) return h + ' h ago';
+  return Math.round(h / 24) + ' days ago';
+}
+function el(tag, attrs, text) {
+  const e = document.createElement(tag);
+  for (const k in attrs || {}) e.setAttribute(k, attrs[k]);
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+const NS = 'http://www.w3.org/2000/svg';
+function svg(tag, attrs) { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; }
+
+// Battery flow: + charging, − discharging (the screen's own sign depends on settings).
+function battFlow(v, neg) {
+  if (v === null || v === undefined) return null;
+  return (neg || 'discharging') === 'discharging' ? v : -v;
+}
+
+// ------------------------------------------------------------ data
+async function getJSON(name) {
+  const r = await fetch(base + name + '?t=' + Date.now(), { cache: 'no-store' });
+  if (!r.ok) throw new Error(r.status === 404 ? 'not found' : 'HTTP ' + r.status);
+  return r.json();
+}
+async function getViaApi(name) {
+  // GitHub's API sees changes sooner than raw.githubusercontent.com (which caches for ~5 min),
+  // but allows only 60 requests an hour, so it is used only when the raw copy looks old.
+  const r = await fetch(`https://api.github.com/repos/${owner}/${repo}/contents/${name}?ref=data`,
+    { headers: { Accept: 'application/vnd.github.raw+json' }, cache: 'no-store' });
+  if (!r.ok) throw new Error('API ' + r.status);
+  return r.json();
+}
+
+async function load() {
+  if (DEMO) { ({ latest, history } = demoData()); render(); return; }
+  try {
+    const [l, h] = await Promise.all([getJSON('latest.json'), getJSON('history.json').catch(() => null)]);
+    latest = l; if (h) history = h;
+    const age = Date.now() / 1000 - (latest.updated || 0);
+    if (owner && age > (latest.interval_s || 300) * 2.2 && Date.now() - lastApiTry > 300000) {
+      lastApiTry = Date.now();
+      try {
+        const l2 = await getViaApi('latest.json');
+        if ((l2.updated || 0) > (latest.updated || 0)) {
+          latest = l2;
+          history = await getViaApi('history.json').catch(() => history);
+        }
+      } catch (e) { /* fine: keep the raw copy */ }
+    }
+    render();
+  } catch (e) {
+    renderError(e);
+  }
+}
+
+// ------------------------------------------------------------ rendering
+function banner(kind, icon, text) {
+  const b = el('div', { class: 'banner ' + kind });
+  b.append(el('span', { class: 'ico', 'aria-hidden': 'true' }, icon), el('span', {}, text));
+  $('banners').append(b);
+}
+
+function renderError(e) {
+  $('banners').textContent = '';
+  if (String(e.message).includes('not found')) {
+    banner('info', 'i', 'Waiting for the first update from the Pi. Once it is set up, numbers appear here within about 10 minutes.');
+  } else {
+    banner('warn', '!', 'Could not load the latest numbers (' + e.message + '). Check your phone\u2019s internet; this page will keep trying.');
+  }
+  $('updated').textContent = '';
+  $('updated').append(el('span', { class: 'dot off' }), 'No data');
+  if (latest) render(true);
+}
+
+function render(keepBanners) {
+  const L = latest || {};
+  if (!keepBanners) $('banners').textContent = '';
+  const neg = L.battery_negative_means;
+  const now = Date.now() / 1000;
+  const age = now - (L.updated || 0);
+  const interval = L.interval_s || 300;
+
+  // status line
+  const up = $('updated'); up.textContent = '';
+  let dotClass = 'dot';
+  if (age > 3600 * 3) dotClass += ' off'; else if (age > Math.max(900, interval * 3)) dotClass += ' stale';
+  up.append(el('span', { class: dotClass }), L.updated ? 'Updated ' + ago(L.updated) : 'No data yet');
+  if (DEMO) banner('info', 'i', 'Demo mode: these are made-up numbers so you can see the layout. Your real dashboard is at https://YOUR-NAME.github.io/REPO-NAME/');
+  if (L.updated && age > Math.max(900, interval * 3)) {
+    banner(age > 3 * 3600 ? 'bad' : 'warn', '!', `No update from the Pi for ${ago(L.updated).replace(' ago', '')}. It may be off, or the internet at home may be down. Showing the last numbers it sent.`);
+  }
+  if (L.test) banner('info', 'i', 'The Pi has connected to GitHub. Its first reading arrives in a few minutes, after you mark the screen on the setup page.');
+  else if (L.camera_ok === false) banner('bad', '!', 'The Pi could not take a photo: ' + (L.error || 'camera error') + '. It will keep trying.');
+  else if (L.box_set === false) banner('warn', '!', 'The screen position has not been marked yet. Open the setup page on the Pi (http://solarcam.local:8080) while at home.');
+  else if (L.read_ok === false && L.updated) banner('warn', '!', 'The last photo could not be read automatically. Check the photo of the screen below.');
+
+  // hero
+  const soc = L.soc;
+  drawRing(soc);
+  const flow = battFlow(L.batt_kw, neg);
+  const st = L.batt_state || (flow === null ? null : Math.abs(flow) < 0.05 ? 'idle' : flow > 0 ? 'charging' : 'discharging');
+  $('bstate').textContent = st ? 'Battery ' + st : 'Battery';
+  const bf = $('bflow'); bf.textContent = '';
+  if (flow === null || flow === undefined) bf.textContent = '–';
+  else if (st === 'idle') bf.textContent = 'Resting';
+  else { bf.append(kw(flow) + ' '); bf.append(el('small', {}, 'kW ' + (st === 'charging' ? 'in' : 'out'))); }
+  const chips = $('chips'); chips.textContent = '';
+  const T = L.today || {};
+  if (T.soc_min !== null && T.soc_min !== undefined) chips.append(el('span', { class: 'chip' }, `Today ${T.soc_min}% – ${T.soc_max}%`));
+  if (typeof soc === 'number' && soc < 40) {
+    const c = el('span', { class: 'chip' }); const i = el('i', { 'aria-hidden': 'true' }, '!');
+    i.style.background = soc < 25 ? 'var(--critical)' : 'var(--warning)'; if (soc < 25) i.style.color = '#fff';
+    c.append(i, soc < 25 ? 'Very low charge' : 'Low charge'); chips.append(c);
+  }
+  if (L.display_time) chips.append(el('span', { class: 'chip muted' }, 'Controller clock ' + L.display_time));
+
+  // tiles
+  setVal('load', L.load_kw, 'kW'); $('loads').textContent = T.load_kwh !== undefined ? `${T.load_kwh} kWh today` : '\u00a0';
+  if (L.gen_kw !== undefined && L.gen_kw !== null && Math.abs(L.gen_kw) < 0.05) { $('gen').textContent = 'Off'; }
+  else setVal('gen', L.gen_kw, 'kW');
+  $('gens').textContent = T.gen_kwh ? `${T.gen_kwh} kWh today` : (L.gen_kw !== undefined ? 'not running' : '\u00a0');
+  setVal('chg', T.charged_kwh, 'kWh', true); setVal('dis', T.discharged_kwh, 'kWh', true);
+
+  // photo
+  const img = $('photo');
+  img.style.display = (!DEMO && L.photo_time) ? 'block' : 'none';
+  if (DEMO || !L.photo_time) { img.removeAttribute('src'); $('photoCap').textContent = 'The photo appears here once the Pi is running'; }
+  else {
+    const src = base + 'display.jpg?v=' + L.photo_time;
+    if (img.getAttribute('src') !== src) img.src = src;
+    $('photoLink').href = src;
+    $('photoCap').textContent = 'Taken ' + fmtDayTime.format(new Date(L.photo_time * 1000));
+  }
+
+  // footer
+  $('foot').textContent = 'Times are Brisbane time.' + (L.updated ? ' Last update ' + fmtDayTime.format(new Date(L.updated * 1000)) + '.' : '');
+  const p = L.pi || {};
+  const bits = [];
+  if (p.cpu_temp_c !== undefined) bits.push(`Pi ${p.cpu_temp_c}\u00b0C`);
+  if (p.wifi_dbm !== undefined) bits.push(`Wi-Fi ${p.wifi_dbm} dBm`);
+  if (p.uptime_s !== undefined) bits.push(p.uptime_s < 7200 ? `up ${Math.round(p.uptime_s / 60)} min` : p.uptime_s < 172800 ? `up ${Math.round(p.uptime_s / 3600)} h` : `up ${Math.round(p.uptime_s / 86400)} days`);
+  $('pi').textContent = bits.join(' · ');
+
+  drawCharts();
+}
+
+function setVal(id, v, unit, plain) {
+  const e = $(id); e.textContent = '';
+  if (v === null || v === undefined || isNaN(v)) { e.textContent = '–'; return; }
+  e.append(plain ? String(v) : kw(v)); e.append(el('small', {}, unit));
+}
+
+function drawRing(soc) {
+  const r = 54, c = 2 * Math.PI * r, box = $('ring');
+  box.textContent = '';
+  const s = svg('svg', { width: 128, height: 128, viewBox: '0 0 128 128', 'aria-hidden': 'true' });
+  s.append(svg('circle', { cx: 64, cy: 64, r, fill: 'none', stroke: 'var(--grid)', 'stroke-width': 12 }));
+  if (typeof soc === 'number') {
+    s.append(svg('circle', { cx: 64, cy: 64, r, fill: 'none', stroke: 'var(--battery)', 'stroke-width': 12, 'stroke-linecap': 'round',
+      'stroke-dasharray': `${c * soc / 100} ${c}`, transform: 'rotate(-90 64 64)' }));
+  }
+  const p = el('div', { class: 'pct' }); const inner = el('div');
+  inner.append(el('b', {}, typeof soc === 'number' ? soc + '%' : '–'), el('span', {}, 'charge'));
+  p.append(inner); box.append(s, p);
+  box.setAttribute('aria-label', typeof soc === 'number' ? `Battery charge ${soc} percent` : 'Battery charge unknown');
+  box.setAttribute('role', 'img');
+}
+
+// ------------------------------------------------------------ charts
+let view = null; // the series currently plotted, shared by both charts for the crosshair
+
+function series() {
+  const H = history; if (!H || !H.n) return null;
+  const neg = (latest || {}).battery_negative_means;
+  const end = Math.max(H.t0 + (H.n - 1) * H.step, (latest && latest.updated) || 0);
+  const start = end - range * 3600;
+  // 7-day view uses 15-minute averages so the lines stay readable on a phone
+  const group = range > 24 ? 3 : 1;
+  const out = { t: [], soc: [], batt: [], load: [], gen: [], start, end };
+  for (let i = 0; i < H.n; i += group) {
+    const t = H.t0 + i * H.step;
+    if (t < start - H.step) continue;
+    const avg = key => {
+      let s = 0, n = 0;
+      for (let j = i; j < Math.min(i + group, H.n); j++) { const v = H[key][j]; if (v !== null && v !== undefined) { s += v; n++; } }
+      return n ? s / n : null;
+    };
+    out.t.push(t + (group - 1) * H.step / 2);
+    out.soc.push(avg('soc'));
+    const b = avg('batt_kw'); out.batt.push(b === null ? null : battFlow(b, neg));
+    const l = avg('load_kw'); out.load.push(l === null ? null : Math.abs(l));
+    const g = avg('gen_kw'); out.gen.push(g === null ? null : Math.abs(g));
+  }
+  out.hasGen = out.gen.some(v => v !== null && v > 0.05);
+  return out;
+}
+
+function niceTicks(lo, hi, n) {
+  const span = hi - lo || 1, raw = span / n, mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  const step = [1, 2, 2.5, 5, 10].map(m => m * mag).find(s => span / s <= n) || 10 * mag;
+  const out = []; for (let v = Math.floor(lo / step + 1e-9) * step; v < hi + step - 1e-9; v += step) out.push(+v.toFixed(6));
+  return out;
+}
+
+function pathFor(xs, ys, x, y) {
+  let d = '', pen = false;
+  for (let i = 0; i < xs.length; i++) {
+    if (ys[i] === null || ys[i] === undefined) { pen = false; continue; }
+    d += (pen ? 'L' : 'M') + x(xs[i]).toFixed(1) + ',' + y(ys[i]).toFixed(1); pen = true;
+  }
+  return d;
+}
+
+function timeTicks(start, end) {
+  const out = [];
+  const offset = 10 * 3600; // Brisbane is UTC+10 all year
+  const step = range > 24 ? 86400 : 6 * 3600;
+  let t = (range > 24 ? Math.floor : Math.ceil)((start + offset) / step) * step - offset;
+  for (; t <= end; t += step) out.push(t);
+  return out;
+}
+
+function drawChart(host, cfg) {
+  host.textContent = '';
+  const W = Math.max(280, host.clientWidth), H = cfg.height, m = { l: 34, r: cfg.rightPad || 10, t: 8, b: 22 };
+  const s = svg('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': cfg.label });
+  const x = t => m.l + (t - view.start) / (view.end - view.start) * (W - m.l - m.r);
+  const y = v => m.t + (1 - (v - cfg.lo) / (cfg.hi - cfg.lo)) * (H - m.t - m.b);
+  for (const v of cfg.ticks) {
+    s.append(svg('line', { x1: m.l, x2: W - m.r, y1: y(v), y2: y(v), stroke: v === 0 && cfg.lo < 0 ? 'var(--axis)' : 'var(--grid)', 'stroke-width': 1 }));
+    const tx = svg('text', { x: m.l - 6, y: y(v) + 4, 'text-anchor': 'end' }); tx.textContent = cfg.fmt(v); s.append(tx);
+  }
+  s.append(svg('line', { x1: m.l, x2: W - m.r, y1: H - m.b, y2: H - m.b, stroke: 'var(--axis)', 'stroke-width': 1 }));
+  for (const t of timeTicks(view.start, view.end)) {
+    // 7 days: a faint line at each midnight and the day name centred under its day
+    const lt = range > 24 ? t + 43200 : t;
+    if (range > 24 && x(t) > m.l) s.append(svg('line', { x1: x(t), x2: x(t), y1: m.t, y2: H - m.b, stroke: 'var(--grid)', 'stroke-width': 1 }));
+    const tx = svg('text', { x: x(lt), y: H - 6, 'text-anchor': 'middle' });
+    tx.textContent = range > 24 ? fmtDay.format(new Date(lt * 1000)) : fmtHour.format(new Date(t * 1000)).replace(' ', '\u2009');
+    if (x(lt) > m.l + 12 && x(lt) < W - m.r - 12) s.append(tx);
+  }
+  if (cfg.area) {
+    const d = pathFor(view.t, cfg.series[0].values, x, y);
+    // close each run of the line down to the baseline
+    const runs = d.split('M').filter(Boolean).map(r => {
+      const pts = r.split('L'); const first = pts[0].split(','), last = pts[pts.length - 1].split(',');
+      return `M${first[0]},${y(cfg.lo)}L${r}L${last[0]},${y(cfg.lo)}Z`;
+    }).join('');
+    s.append(svg('path', { d: runs, fill: cfg.series[0].color, opacity: 0.12 }));
+  }
+  const ends = [];
+  for (const se of cfg.series) {
+    s.append(svg('path', { d: pathFor(view.t, se.values, x, y), fill: 'none', stroke: se.color, 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
+    let k = se.values.length - 1; while (k >= 0 && (se.values[k] === null || se.values[k] === undefined)) k--;
+    if (k >= 0 && cfg.endLabels) ends.push({ y: y(se.values[k]), x: x(view.t[k]), name: se.name });
+  }
+  if (ends.length) {
+    ends.sort((a, b) => a.y - b.y);
+    for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < 13) ends[i].y = ends[i - 1].y + 13;
+    for (const e of ends) { const tx = svg('text', { x: e.x + 6, y: e.y + 4, class: 'endlabel' }); tx.textContent = e.name; s.append(tx); }
+  }
+  const cross = svg('line', { y1: m.t, y2: H - m.b, stroke: 'var(--axis)', 'stroke-width': 1, visibility: 'hidden' });
+  s.append(cross);
+  const dots = cfg.series.map(se => { const c = svg('circle', { r: 4, fill: se.color, stroke: 'var(--surface)', 'stroke-width': 2, visibility: 'hidden' }); s.append(c); return c; });
+  host.append(s);
+  host._hover = i => {
+    if (i === null) { cross.setAttribute('visibility', 'hidden'); dots.forEach(d => d.setAttribute('visibility', 'hidden')); return; }
+    const X = x(view.t[i]); cross.setAttribute('x1', X); cross.setAttribute('x2', X); cross.setAttribute('visibility', 'visible');
+    cfg.series.forEach((se, j) => {
+      const v = se.values[i];
+      if (v === null || v === undefined) { dots[j].setAttribute('visibility', 'hidden'); return; }
+      dots[j].setAttribute('cx', X); dots[j].setAttribute('cy', y(v)); dots[j].setAttribute('visibility', 'visible');
+    });
+  };
+  host._index = clientX => {
+    const r = host.getBoundingClientRect();
+    const px = (clientX - r.left) * (W / r.width);
+    const t = view.start + (px - m.l) / (W - m.l - m.r) * (view.end - view.start);
+    let best = null, bd = Infinity;
+    for (let i = 0; i < view.t.length; i++) { const d = Math.abs(view.t[i] - t); if (d < bd) { bd = d; best = i; } }
+    return bd < (range > 24 ? 3600 : 1200) ? best : null;
+  };
+}
+
+function drawCharts() {
+  view = series();
+  const socHost = $('socChart'), powHost = $('powChart');
+  if (!view || !view.t.length) {
+    socHost.textContent = ''; powHost.textContent = '';
+    socHost.append(el('div', { class: 'empty' }, 'History will build up here as the Pi sends readings.'));
+    $('powLegend').textContent = ''; $('table').textContent = '';
+    return;
+  }
+  const cs = getComputedStyle(document.documentElement);
+  const col = n => cs.getPropertyValue(n).trim();
+  drawChart(socHost, { height: 150, rightPad: 62, lo: 0, hi: 100, ticks: [0, 25, 50, 75, 100], fmt: v => v + '%', area: true,
+    label: 'Battery charge over time', series: [{ name: 'Charge', values: view.soc, color: col('--battery') }] });
+  const pseries = [{ name: 'Battery', key: 'batt', values: view.batt, color: col('--battery'), unit: 'kW' },
+                   { name: 'Load', key: 'load', values: view.load, color: col('--load') }];
+  if (view.hasGen) pseries.push({ name: 'Generator', key: 'gen', values: view.gen, color: col('--gen') });
+  let lo = 0, hi = 0.5;
+  for (const se of pseries) for (const v of se.values) if (v !== null && v !== undefined) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
+  const ticks = niceTicks(lo, hi, 5); lo = Math.min(lo, ticks[0]); hi = Math.max(hi, ticks[ticks.length - 1]);
+  drawChart(powHost, { height: 170, lo, hi, ticks, fmt: v => (Math.round(v * 10) / 10).toString(), endLabels: true, rightPad: 62,
+    label: 'Battery, load and generator power over time', series: pseries });
+  const lg = $('powLegend'); lg.textContent = '';
+  for (const se of pseries) { const sp = el('span', {}, se.name); sp.style.setProperty('--c', se.color); lg.append(sp); }
+  buildTable();
+}
+
+// shared crosshair + tooltip
+function hover(e) {
+  if (!view) return;
+  const host = e.currentTarget;
+  if (!host._index) return;
+  const i = host._index(e.clientX);
+  for (const h of [$('socChart'), $('powChart')]) h._hover && h._hover(i);
+  const tip = $('tip');
+  if (i === null) { tip.style.display = 'none'; return; }
+  tip.textContent = '';
+  tip.append(el('div', { class: 't' }, fmtDayTime.format(new Date(view.t[i] * 1000))));
+  const cs = getComputedStyle(document.documentElement);
+  const rows = [['Charge', view.soc[i], v => Math.round(v) + '%', '--battery'],
+                ['Battery', view.batt[i], v => (v > 0 ? '+' : v < 0 ? '\u2212' : '') + Math.abs(v).toFixed(1) + ' kW', '--battery'],
+                ['Load', view.load[i], v => v.toFixed(1) + ' kW', '--load']];
+  if (view.hasGen) rows.push(['Generator', view.gen[i], v => v.toFixed(1) + ' kW', '--gen']);
+  for (const [name, v, f, c] of rows) {
+    const r = el('div', { class: 'r' }); const a = el('span', {}, name); a.style.setProperty('--c', cs.getPropertyValue(c));
+    r.append(a, el('b', {}, v === null || v === undefined ? '–' : f(v))); tip.append(r);
+  }
+  const card = tip.parentElement.getBoundingClientRect(), hr = host.getBoundingClientRect();
+  tip.style.display = 'block';
+  let left = e.clientX - card.left + 14;
+  if (left + tip.offsetWidth > card.width - 8) left = e.clientX - card.left - tip.offsetWidth - 14;
+  tip.style.left = Math.max(8, left) + 'px';
+  tip.style.top = (hr.top - card.top + 4) + 'px';
+}
+function unhover() { $('tip').style.display = 'none'; for (const h of [$('socChart'), $('powChart')]) h._hover && h._hover(null); }
+for (const h of [$('socChart'), $('powChart')]) {
+  h.addEventListener('pointermove', hover); h.addEventListener('pointerdown', hover);
+  h.addEventListener('pointerleave', unhover);
+}
+
+function buildTable() {
+  const box = $('table'); box.textContent = '';
+  const bucket = range > 24 ? 86400 : 3600, offset = 10 * 3600;
+  const groups = new Map();
+  view.t.forEach((t, i) => {
+    const k = Math.floor((t + offset) / bucket) * bucket - offset;
+    if (!groups.has(k)) groups.set(k, { soc: [], batt: [], load: [], gen: [] });
+    const g = groups.get(k);
+    for (const key of ['soc', 'batt', 'load', 'gen']) if (view[key][i] !== null && view[key][i] !== undefined) g[key].push(view[key][i]);
+  });
+  const t = el('table'); const hd = el('tr');
+  const cols = range > 24 ? ['Day', 'Charge low', 'Charge high', 'Avg load kW'] : ['Hour', 'Charge', 'Battery kW', 'Load kW'];
+  if (view.hasGen) cols.push('Generator kW');
+  for (const c of cols) hd.append(el('th', {}, c));
+  t.append(hd);
+  const mean = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
+  const f1 = v => v === null ? '–' : v.toFixed(1);
+  for (const [k, g] of [...groups.entries()].reverse()) {
+    const tr = el('tr');
+    const cells = range > 24
+      ? [fmtDate.format(new Date(k * 1000)), g.soc.length ? Math.round(Math.min(...g.soc)) + '%' : '–', g.soc.length ? Math.round(Math.max(...g.soc)) + '%' : '–', f1(mean(g.load))]
+      : [fmtTime.format(new Date(k * 1000)), g.soc.length ? Math.round(mean(g.soc)) + '%' : '–', f1(mean(g.batt)), f1(mean(g.load))];
+    if (view.hasGen) cells.push(f1(mean(g.gen)));
+    for (const c of cells) tr.append(el('td', {}, c));
+    t.append(tr);
+  }
+  box.append(t);
+}
+
+document.querySelectorAll('.seg button').forEach(b => b.addEventListener('click', () => {
+  range = +b.dataset.range;
+  document.querySelectorAll('.seg button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+  drawCharts();
+}));
+let rt; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(drawCharts, 150); });
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => drawCharts());
+
+// ------------------------------------------------------------ demo data
+function demoData() {
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const step = 300, now = Math.floor(Date.now() / 1000), n = 7 * 288 + 1, t0 = Math.floor((now - 7 * 86400) / step) * step;
+  const H = { t0, step, n, soc: [], batt_kw: [], load_kw: [], gen_kw: [] };
+  let soc = 70;
+  for (let i = 0; i < n; i++) {
+    const t = t0 + i * step, hr = ((t + 36000) % 86400) / 3600;
+    const sun = Math.max(0, Math.sin((hr - 6) / 12 * Math.PI)) * (0.75 + 0.25 * Math.sin(i / 97));
+    const load = 0.35 + (hr > 17 && hr < 21.5 ? 1.0 : 0) + (hr > 6.5 && hr < 8 ? 0.6 : 0) + rnd() * 0.35;
+    let gen = 0;
+    let batt = sun * 3.2 - load;
+    if (soc > 97 && batt > 0) batt *= 0.15;
+    soc = Math.max(20, Math.min(100, soc + batt * step / 3600 / 28 * 100));
+    H.soc.push(Math.round(soc)); H.batt_kw.push(+batt.toFixed(2)); H.load_kw.push(+(-load).toFixed(2)); H.gen_kw.push(gen);
+  }
+  const k = n - 1;
+  const latest = { updated: now - 140, interval_s: 300, battery_negative_means: 'discharging', camera_ok: true, box_set: true, read_ok: true,
+    soc: H.soc[k], batt_kw: +H.batt_kw[k].toFixed(1), load_kw: +H.load_kw[k].toFixed(1), gen_kw: 0, display_time: '',
+    today: { soc_min: 62, soc_max: 99, load_kwh: 9.4, gen_kwh: 0, charged_kwh: 8.1, discharged_kwh: 6.7 },
+    pi: { cpu_temp_c: 48.2, wifi_dbm: -58, uptime_s: 86400 * 3 } };
+  return { latest, history: H };
+}
+
+load();
+setInterval(() => { if (document.visibilityState === 'visible') load(); }, 60000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') load(); });
+})();
+</script>
+</body>
+</html>
